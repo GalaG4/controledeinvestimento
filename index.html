@@ -1,0 +1,1056 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Painel de Investimentos</title>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{
+  --bg:#0A0A16; --bg-2:#0E0E1E;
+  --glass:rgba(255,255,255,.055); --glass-2:rgba(255,255,255,.03); --glass-hover:rgba(255,255,255,.09);
+  --line:rgba(255,255,255,.10); --line-soft:rgba(255,255,255,.06);
+  --paper:#F3F2FA; --paper-dim:#9C99B8;
+  --accent-1:#7C6FF0; --accent-2:#B9A6FF;
+  --accent-grad:linear-gradient(135deg,#7C6FF0 0%,#B39DFB 100%);
+  --gain:#4ADE80; --loss:#F87171;
+  --glow:0 0 40px rgba(124,111,240,.35);
+}
+*{box-sizing:border-box;}
+body{
+  margin:0;color:var(--paper);font-family:'Inter',sans-serif;min-height:100vh;
+  background:
+    radial-gradient(ellipse 900px 500px at 15% -5%, rgba(124,111,240,.28), transparent 60%),
+    radial-gradient(ellipse 700px 500px at 100% 10%, rgba(139,124,246,.16), transparent 55%),
+    var(--bg);
+  background-attachment:fixed;
+}
+::selection{background:var(--accent-1);color:#fff;}
+h1,h2,h3{font-family:'Sora',sans-serif;font-weight:700;margin:0;letter-spacing:-.01em;}
+.mono{font-family:'IBM Plex Mono',monospace;font-variant-numeric:tabular-nums;}
+button{font-family:inherit;cursor:pointer;}
+input,select{font-family:'IBM Plex Mono',monospace;background:var(--glass-2);border:1px solid var(--line);color:var(--paper);padding:9px 11px;border-radius:12px;font-size:13px;}
+input:focus,select:focus{outline:none;border-color:var(--accent-1);box-shadow:0 0 0 3px rgba(124,111,240,.18);}
+select{background-color:#181828;color-scheme:dark;}
+select option{background-color:#181828;color:var(--paper);}
+label{font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--paper-dim);display:block;margin-bottom:5px;}
+.gradient-text{background:var(--accent-grad);-webkit-background-clip:text;background-clip:text;color:transparent;}
+
+/* upload */
+#upload-screen{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;}
+#upload-screen h1{font-size:clamp(28px,5.5vw,46px);letter-spacing:-.02em;line-height:1.1;}
+#upload-screen p{color:var(--paper-dim);max-width:480px;margin:16px 0 32px;line-height:1.6;font-size:14.5px;}
+.dropzone{border:1.5px dashed var(--line);border-radius:28px;padding:44px 60px;cursor:pointer;transition:.25s;
+  background:var(--glass); backdrop-filter:blur(24px); -webkit-backdrop-filter:blur(24px);}
+.dropzone:hover,.dropzone.drag{border-color:var(--accent-1);background:var(--glass-hover);box-shadow:var(--glow);}
+.dropzone .glyph{font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--accent-2);letter-spacing:.08em;margin-bottom:10px;text-transform:uppercase;}
+.dropzone .main{font-family:'Sora',sans-serif;font-weight:600;font-size:18px;}
+.dropzone .sub{color:var(--paper-dim);font-size:12px;margin-top:8px;}
+#file-input{display:none;}
+.privacy-note{margin-top:28px;font-size:11.5px;color:var(--paper-dim);max-width:440px;line-height:1.7;}
+.privacy-note b{color:var(--paper);}
+
+/* app shell */
+#app{display:none;padding-bottom:76px;}
+#app.active{display:block;}
+.ticker{margin:14px 20px 0;background:var(--glass);border:1px solid var(--line);border-radius:999px;overflow:hidden;white-space:nowrap;padding:11px 0;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);}
+.ticker-track{display:inline-flex;gap:48px;animation:scroll 32s linear infinite;padding-left:100%;}
+.ticker:hover .ticker-track{animation-play-state:paused;}
+@keyframes scroll{from{transform:translateX(0);}to{transform:translateX(-100%);}}
+.ticker-item{font-family:'IBM Plex Mono',monospace;font-size:12.5px;color:var(--paper-dim);}
+.ticker-item b{color:var(--paper);font-weight:500;}
+.up{color:var(--gain);} .down{color:var(--loss);}
+
+header.masthead{padding:26px 32px 20px;display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:12px;}
+header.masthead h1{font-size:26px;}
+.subtitle{color:var(--paper-dim);font-size:12px;margin-top:6px;}
+.reload-btn{font-family:'Inter',sans-serif;font-size:12px;font-weight:500;color:var(--paper-dim);background:var(--glass);border:1px solid var(--line);padding:9px 16px;border-radius:999px;backdrop-filter:blur(16px);}
+.reload-btn:hover{border-color:var(--accent-1);color:var(--paper);}
+
+nav.tabs{display:flex;gap:4px;padding:0 32px 4px;overflow-x:auto;}
+nav.tabs button{font-family:'Inter',sans-serif;font-size:13px;font-weight:500;background:none;border:none;color:var(--paper-dim);padding:10px 18px;border-radius:999px;white-space:nowrap;transition:.2s;}
+nav.tabs button.active{color:#fff;background:var(--accent-grad);box-shadow:var(--glow);}
+nav.tabs button:hover:not(.active){color:var(--paper);background:var(--glass);}
+
+main{padding:22px 32px 40px;max-width:1180px;margin:0 auto;}
+.panel{display:none;} .panel.active{display:block;animation:fade .3s ease;}
+@keyframes fade{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:translateY(0);}}
+
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:22px;}
+.kpi{background:var(--glass);border:1px solid var(--line);border-radius:20px;padding:18px 20px;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);}
+.kpi .label{font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:var(--paper-dim);}
+.kpi .value{font-family:'IBM Plex Mono',monospace;font-size:20px;margin-top:8px;}
+.kpi .value.gain{color:var(--gain);} .kpi .value.loss{color:var(--loss);}
+
+.card{background:var(--glass);border:1px solid var(--line);border-radius:22px;padding:20px;margin-bottom:20px;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);}
+.card h3{font-size:12.5px;font-weight:600;font-family:'Inter',sans-serif;color:var(--paper-dim);text-transform:uppercase;letter-spacing:.05em;margin-bottom:14px;}
+.chart-wrap{position:relative;height:250px;}
+.grid-2{display:grid;grid-template-columns:1.3fr 1fr;gap:18px;}
+@media(max-width:800px){.grid-2{grid-template-columns:1fr;}}
+
+.section-title{display:flex;align-items:baseline;justify-content:space-between;margin:30px 0 12px;flex-wrap:wrap;gap:8px;}
+.section-title h2{font-size:16px;}
+.section-title .count{font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--paper-dim);}
+
+table{width:100%;border-collapse:collapse;font-size:13px;}
+th{text-align:left;font-family:'Inter',sans-serif;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--paper-dim);font-weight:600;padding:10px 12px;border-bottom:1px solid var(--line);cursor:pointer;user-select:none;}
+th:hover{color:var(--accent-2);}
+td{padding:10px 12px;border-bottom:1px solid var(--line-soft);font-family:'IBM Plex Mono',monospace;}
+td.name{font-family:'Inter',sans-serif;font-weight:600;}
+tr.clickable{cursor:pointer;}
+tr:hover td{background:var(--glass-2);}
+.tag{font-size:10px;padding:3px 9px;border:1px solid var(--line);border-radius:999px;color:var(--paper-dim);background:var(--glass-2);}
+.badge{font-size:10px;padding:3px 10px;border-radius:999px;}
+.badge.real{background:var(--glass-2);color:var(--paper-dim);border:1px solid var(--line);}
+.badge.proj{background:rgba(124,111,240,.18);color:var(--accent-2);}
+.badge.confirmado{background:rgba(74,222,128,.15);color:var(--gain);margin-left:6px;}
+.num{text-align:right;} .gain{color:var(--gain);} .loss{color:var(--loss);}
+
+.form-card{background:var(--glass);border:1px solid rgba(124,111,240,.4);border-radius:22px;padding:20px;margin-bottom:22px;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:0 0 30px rgba(124,111,240,.08);}
+.form-card .eyebrow{font-size:11px;color:var(--accent-2);text-transform:uppercase;letter-spacing:.07em;margin-bottom:14px;font-weight:600;}
+.form-row{display:grid;gap:10px;margin-bottom:10px;}
+.form-row.cols-4{grid-template-columns:1.4fr 1fr 1fr 1fr;}
+.form-row.cols-5{grid-template-columns:1.4fr 1fr 1fr 1fr 1fr;}
+@media(max-width:760px){.form-row.cols-4,.form-row.cols-5{grid-template-columns:1fr 1fr;}}
+.form-footer{display:flex;justify-content:space-between;align-items:center;margin-top:8px;flex-wrap:wrap;gap:10px;}
+.btn{background:var(--accent-grad);color:#fff;border:none;padding:11px 20px;font-size:12.5px;font-weight:600;letter-spacing:.01em;border-radius:999px;box-shadow:0 4px 20px rgba(124,111,240,.35);}
+.btn:hover{opacity:.92;transform:translateY(-1px);}
+.btn.secondary{background:var(--glass-2);border:1px solid var(--line);color:var(--paper-dim);box-shadow:none;}
+.btn.secondary:hover{border-color:var(--paper-dim);color:var(--paper);transform:none;}
+.btn:disabled{opacity:.4;cursor:not-allowed;transform:none;}
+.hint{font-size:11.5px;color:var(--paper-dim);}
+
+.drill{background:var(--glass-2);border-left:2px solid var(--accent-1);border-radius:12px;padding:12px 16px;margin:-1px 0 6px;font-size:12px;}
+.drill table{font-size:11.5px;}
+
+.seal{display:inline-flex;align-items:center;gap:8px;border:1px solid rgba(124,111,240,.5);border-radius:999px;padding:7px 16px 7px 12px;font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--accent-2);background:rgba(124,111,240,.08);}
+.seal .dot{width:6px;height:6px;border-radius:50%;background:var(--gain);box-shadow:0 0 8px var(--gain);}
+.scenario-btns{display:flex;gap:6px;background:var(--glass-2);padding:4px;border-radius:999px;border:1px solid var(--line);}
+.scenario-btns button{font-size:11.5px;font-weight:500;padding:8px 15px;background:none;border:none;color:var(--paper-dim);border-radius:999px;}
+.scenario-btns button.active{background:var(--accent-grad);color:#fff;box-shadow:0 2px 12px rgba(124,111,240,.4);}
+
+.calc-tabs{display:flex;gap:6px;margin-bottom:18px;flex-wrap:wrap;background:var(--glass-2);padding:4px;border-radius:999px;border:1px solid var(--line);width:fit-content;}
+.calc-tabs button{font-size:12.5px;font-weight:500;padding:9px 18px;background:none;border:none;color:var(--paper-dim);border-radius:999px;}
+.calc-tabs button.active{background:var(--accent-grad);color:#fff;box-shadow:0 2px 12px rgba(124,111,240,.4);}
+.calc-panel{display:none;} .calc-panel.active{display:block;}
+.calc-result{border-top:1px solid var(--line);margin-top:14px;padding-top:14px;display:flex;justify-content:space-between;align-items:center;}
+.calc-result .val{font-size:20px;font-family:'IBM Plex Mono',monospace;}
+
+/* changelog bar */
+#changelog-bar{position:fixed;bottom:16px;left:16px;right:16px;background:var(--glass);border:1px solid var(--line);border-radius:22px;padding:14px 22px;display:none;align-items:center;justify-content:space-between;z-index:50;flex-wrap:wrap;gap:10px;backdrop-filter:blur(28px);-webkit-backdrop-filter:blur(28px);box-shadow:0 8px 40px rgba(0,0,0,.5), var(--glow);}
+#changelog-bar.show{display:flex;}
+#changelog-bar .count{font-size:13px;}
+#changelog-bar .count b{color:var(--accent-2);}
+#changelog-list{position:fixed;bottom:86px;left:16px;right:16px;background:var(--glass);border:1px solid var(--line);border-radius:22px;max-height:220px;overflow-y:auto;padding:14px 22px;display:none;z-index:49;backdrop-filter:blur(28px);-webkit-backdrop-filter:blur(28px);}
+#changelog-list.show{display:block;}
+#changelog-list .item{display:flex;justify-content:space-between;font-size:12px;padding:8px 0;border-bottom:1px solid var(--line-soft);}
+#changelog-list .item button{background:none;border:none;color:var(--loss);font-size:11px;}
+
+footer{padding:24px 32px 100px;color:var(--paper-dim);font-size:11px;text-align:center;}
+.empty{color:var(--paper-dim);font-size:13px;padding:20px 0;text-align:center;}
+</style>
+
+</head>
+<body>
+
+<div id="upload-screen">
+  <div class="mono" style="color:var(--accent-2);font-size:11px;letter-spacing:.12em;text-transform:uppercase;margin-bottom:16px;">Painel de Investimentos</div>
+  <h1>Sua planilha,<br><span class="gradient-text">agora com interface.</span></h1>
+  <p>Solte o arquivo .xlsx da base de dados aqui. Tudo é processado no seu navegador — nenhum dado sai da sua máquina.</p>
+  <div class="dropzone" id="dropzone">
+    <div class="glyph">Arraste o arquivo</div>
+    <div class="main">ou clique para selecionar</div>
+    <div class="sub">Base_de_Dados_-_Investimento.xlsx</div>
+  </div>
+  <input type="file" id="file-input" accept=".xlsx,.xls">
+  <div class="privacy-note"><b>Como funciona:</b> leitura 100% local no navegador. Edições feitas aqui ficam pendentes até você clicar em "Salvar tudo", que baixa um .xlsx novo — substitua o arquivo antigo por ele.</div>
+</div>
+
+<div id="app">
+  <div class="ticker"><div class="ticker-track" id="ticker-track"></div></div>
+  <header class="masthead">
+    <div class="titles"><h1>Painel de Investimentos</h1><div class="subtitle mono" id="asof-label">—</div></div>
+    <button class="reload-btn" id="reload-btn">↺ Carregar outra planilha</button>
+  </header>
+  <nav class="tabs" id="tabs">
+    <button data-panel="carteira" class="active">Carteira</button>
+    <button data-panel="dividendos">Dividendos</button>
+    <button data-panel="recebidos">Recebidos</button>
+    <button data-panel="previdencia">Previdência</button>
+    <button data-panel="ferramentas">Ferramentas</button>
+  </nav>
+  <main>
+
+    <!-- CARTEIRA -->
+    <section class="panel active" id="panel-carteira">
+      <div class="kpi-grid" id="carteira-kpis"></div>
+      <div class="grid-2">
+        <div class="card"><h3>Composição por tipo</h3><div class="chart-wrap"><canvas id="chart-tipo"></canvas></div></div>
+        <div class="card"><h3>Exposição por setor</h3><div class="chart-wrap"><canvas id="chart-setor"></canvas></div></div>
+      </div>
+
+      <div class="form-card">
+        <div class="eyebrow">Adicionar ativo novo</div>
+        <div class="form-row cols-5">
+          <div><label>Ativo</label><input id="f-ativo-ticker" placeholder="TAEE11"></div>
+          <div><label>Tipo</label><select id="f-ativo-tipo"><option>Ação</option><option>Fii</option><option>BDR</option><option>Renda Fixa</option></select></div>
+          <div><label>Setor</label><input id="f-ativo-setor" placeholder="Energia"></div>
+          <div><label>Quantidade</label><input id="f-ativo-qtd" type="number" placeholder="100"></div>
+          <div><label>Preço médio</label><input id="f-ativo-pm" type="number" step="0.01" placeholder="10,80"></div>
+        </div>
+        <div class="form-footer">
+          <span class="hint">Escreve na próxima linha livre da tabela Carteira ao salvar.</span>
+          <button class="btn" id="btn-add-ativo">+ Adicionar à sessão</button>
+        </div>
+      </div>
+
+      <div class="section-title"><h2>Posições</h2><span class="count mono" id="carteira-count"></span></div>
+      <table id="carteira-table">
+        <thead><tr>
+          <th data-k="ativo">Ativo</th><th data-k="tipo">Tipo</th><th data-k="setor">Setor</th>
+          <th data-k="qtd" class="num">Qtd.</th><th data-k="pm" class="num">Preço Médio</th>
+          <th data-k="cot" class="num">Cotação</th><th data-k="atual" class="num">Total Atual</th>
+          <th data-k="pct" class="num">% Carteira</th><th data-k="lp" class="num">L/P</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+      <div class="hint" style="margin-top:8px;">Clique numa linha para ver o histórico de compras (aba Aportes).</div>
+    </section>
+
+    <!-- DIVIDENDOS -->
+    <section class="panel" id="panel-dividendos">
+      <div class="form-card">
+        <div class="eyebrow">Novo dividendo</div>
+        <div class="form-row cols-4">
+          <div><label>Ativo</label><input id="f-div-ativo" placeholder="TAEE11"></div>
+          <div><label>Data</label><input id="f-div-data" type="date"></div>
+          <div><label>Quantidade</label><input id="f-div-qtd" type="number" placeholder="50"></div>
+          <div><label>Valor por cota</label><input id="f-div-valor" type="number" step="0.0001" placeholder="0,90"></div>
+        </div>
+        <div class="form-footer">
+          <span class="hint">Total calculado: <b class="mono" id="f-div-total" style="color:var(--paper)">R$ 0,00</b></span>
+          <button class="btn" id="btn-add-dividendo">+ Adicionar à sessão</button>
+        </div>
+      </div>
+      <div class="section-title"><h2>Histórico</h2><span class="count mono" id="dividendos-count"></span></div>
+      <div style="margin-bottom:10px;"><input id="dividendos-search" placeholder="Buscar ativo..." style="width:220px;"></div>
+      <table id="dividendos-table">
+        <thead><tr><th data-k="data">Data</th><th data-k="ativo">Ativo</th><th data-k="qtd" class="num">Qtd.</th><th data-k="valor" class="num">Valor</th><th data-k="total" class="num">Total</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+
+    <!-- RECEBIDOS -->
+    <section class="panel" id="panel-recebidos">
+      <div class="kpi-grid" id="recebidos-kpis"></div>
+      <div class="grid-2">
+        <div class="card"><h3>Dividendos por mês</h3><div class="chart-wrap"><canvas id="chart-div-mes"></canvas></div></div>
+        <div class="card"><h3>Dividendos por ano</h3><div class="chart-wrap"><canvas id="chart-div-ano"></canvas></div></div>
+      </div>
+      <div class="section-title"><h2>Ranking por papel</h2><span class="count mono" id="recebidos-count"></span></div>
+      <div class="card"><div class="chart-wrap" style="height:400px;"><canvas id="chart-recebidos"></canvas></div></div>
+      <table id="recebidos-table"><thead><tr id="recebidos-thead"></tr></thead><tbody></tbody></table>
+    </section>
+
+    <!-- PREVIDÊNCIA -->
+    <section class="panel" id="panel-previdencia">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px;align-items:flex-end;">
+          <div style="display:flex;gap:16px;flex-wrap:wrap;">
+            <div><label>Aporte inicial</label><input id="sim-aporte-inicial" type="number"></div>
+            <div><label>Aporte mensal</label><input id="sim-aporte-mensal" type="number"></div>
+            <div><label>Idade alvo</label><input id="sim-idade-alvo" type="number" style="width:70px;"></div>
+          </div>
+          <div class="scenario-btns" id="scenario-btns">
+            <button data-cenario="Conservador">Conservador</button>
+            <button data-cenario="Moderado" class="active">Moderado</button>
+            <button data-cenario="Otimista">Otimista</button>
+          </div>
+        </div>
+        <div class="hint" style="margin-top:10px;">Simulação em tela — não gera download. Ajuste aqui, depois formalize com seu consultor.</div>
+      </div>
+
+      <div id="sim-banner" style="display:none;align-items:center;justify-content:space-between;background:rgba(139,124,246,.12);border:1px solid var(--accent-2);padding:10px 16px;margin-bottom:20px;font-size:12px;">
+        <span>Mostrando uma <b>simulação</b> — os números abaixo não são os salvos na planilha.</span>
+        <button class="btn secondary" id="btn-restore-sim">Restaurar dados da planilha</button>
+      </div>
+
+      <div class="kpi-grid" id="prev-kpis"></div>
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;margin-bottom:10px;">
+          <h3 style="margin:0;">Patrimônio projetado</h3>
+          <span style="display:flex;gap:12px;font-size:11px;color:var(--paper-dim);">
+            <span><span style="display:inline-block;width:8px;height:8px;background:var(--paper-dim);border-radius:2px;margin-right:4px;"></span>Realizado</span>
+            <span><span style="display:inline-block;width:8px;height:8px;background:var(--accent-2);border-radius:2px;margin-right:4px;"></span>Projetado</span>
+          </span>
+        </div>
+        <div class="chart-wrap"><canvas id="chart-prev"></canvas></div>
+      </div>
+
+      <div class="form-card">
+        <div class="eyebrow">Registrar aporte real de um mês</div>
+        <div class="form-row cols-4">
+          <div style="grid-column:span 2;"><label>Mês</label><select id="f-aporte-mes"></select></div>
+          <div><label>Valor aportado</label><input id="f-aporte-valor" type="number" placeholder="1500"></div>
+          <div style="display:flex;align-items:flex-end;"><button class="btn" id="btn-add-aporte" style="width:100%;">+ Confirmar à sessão</button></div>
+        </div>
+        <div class="hint">Substitui o valor projetado daquele mês. Os meses seguintes recalculam a partir dele.</div>
+      </div>
+
+      <div class="section-title"><h2>Tabela mensal</h2>
+        <select id="prev-status-filter" style="font-size:12px;"><option value="">Todos os status</option><option value="Realizado">Realizado</option><option value="Projetado">Projetado</option></select>
+      </div>
+      <table id="previdencia-table">
+        <thead><tr><th>Data</th><th>Status</th><th class="num">Aporte</th><th class="num">Dividendos</th><th class="num">Patrimônio</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+
+    <!-- FERRAMENTAS -->
+    <section class="panel" id="panel-ferramentas">
+      <div class="calc-tabs">
+        <button data-calc="pm" class="active">Preço médio</button>
+        <button data-calc="venda">Venda total</button>
+        <button data-calc="compra">Próxima compra</button>
+      </div>
+
+      <div class="calc-panel active" id="calc-pm">
+        <div class="card">
+          <h3>Cálculo de preço médio</h3>
+          <div class="form-row cols-4">
+            <div><label>Ativo</label><select id="pm-ativo"></select></div>
+            <div><label>Preço médio atual</label><input id="pm-atual" disabled></div>
+            <div><label>Qtd. a comprar</label><input id="pm-qtd" type="number"></div>
+            <div><label>Preço da compra</label><input id="pm-preco" type="number" step="0.01"></div>
+          </div>
+          <div class="calc-result"><span class="hint">Novo preço médio</span><span style="text-align:right;"><span class="val mono" id="pm-resultado">—</span><br><span class="mono" id="pm-variacao" style="font-size:12px;"></span></span></div>
+        </div>
+      </div>
+
+      <div class="calc-panel" id="calc-venda">
+        <div class="card">
+          <h3>Venda total da posição</h3>
+          <div class="form-row cols-4">
+            <div><label>Ativo</label><select id="venda-ativo"></select></div>
+            <div><label>Preço médio (custo)</label><input id="venda-pm" disabled></div>
+            <div><label>Quantidade</label><input id="venda-qtd" disabled></div>
+            <div><label>Preço de venda</label><input id="venda-preco" type="number" step="0.01"></div>
+          </div>
+          <div class="calc-result"><span class="hint">Lucro / prejuízo realizado</span><span class="val mono" id="venda-resultado">—</span></div>
+        </div>
+      </div>
+
+      <div class="calc-panel" id="calc-compra">
+        <div class="card">
+          <h3>Orçamento de próxima compra</h3>
+          <div class="form-row cols-4">
+            <div><label>Budget total</label><input id="compra-budget" type="number" placeholder="1000"></div>
+            <div><label>Ativo</label><select id="compra-ativo"></select></div>
+            <div><label>Quantidade planejada</label><input id="compra-qtd" type="number"></div>
+            <div style="display:flex;align-items:flex-end;"><button class="btn secondary" id="btn-compra-add" style="width:100%;">+ Adicionar à lista</button></div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;margin-top:10px;"><button class="btn secondary" id="btn-compra-clear">Limpar lista</button></div>
+          <table id="compra-lista" style="margin-top:8px;"><thead><tr><th>Ativo</th><th class="num">Qtd.</th><th class="num">Preço atual</th><th class="num">Total</th><th></th></tr></thead><tbody></tbody></table>
+          <div class="calc-result"><span class="hint">Budget restante</span><span class="val mono" id="compra-resultado">—</span></div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+  <footer>Painel gerado a partir da planilha do cliente · leitura e edição locais, sem envio de dados a servidores</footer>
+</div>
+
+<div id="changelog-list"></div>
+<div id="changelog-bar">
+  <span class="count">Alterações pendentes: <b id="changelog-count">0</b></span>
+  <div style="display:flex;gap:8px;">
+    <button class="btn secondary" id="btn-toggle-list">Revisar</button>
+    <button class="btn" id="btn-save-all">Salvar tudo (.xlsx)</button>
+  </div>
+</div>
+
+<script>
+/* =====================================================================
+   ESTADO GLOBAL
+===================================================================== */
+const state = {
+  wb: null,
+  carteira: [],      // {row, ativo, tipo, setor, qtd, pm, cot, atual, pct, lp}
+  dividendos: [],     // {row, data(Date), ativo, qtd, valor, total}
+  recebidos: {rows:[], years:[]},
+  previdencia: [],    // {row, ano(Date), age, aporte, dividendos, patrimonio, status, aporteConfirmado}
+  aportes: [],        // {data, ativo, qtd, pm, total}
+  config: {},
+  nextRow: { carteira: null, dividendos: null },
+  pending: [] // {tipo:'dividendo'|'ativo'|'aporte', label, apply: fn(wb)}
+};
+
+const BRL = v => (v==null||isNaN(v)?0:v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const PCT = v => ((v==null||isNaN(v)?0:v)*100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+'%';
+const NUM = v => (v==null||isNaN(v)?0:v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+const MESES = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+function cell(ws,addr){ const c = ws[addr]; return c ? c.v : undefined; }
+// checagem de data robusta a contexto/realm (evita falso-negativo de "instanceof Date"
+// quando o objeto Date foi criado por um script carregado em outro escopo)
+function isDateLike(v){ return !!v && Object.prototype.toString.call(v)==='[object Date]' && !isNaN(v.getTime()); }
+function colLetter(n){ return XLSX.utils.encode_col(n); }
+
+/* =====================================================================
+   UPLOAD
+===================================================================== */
+const dropzone = document.getElementById('dropzone');
+const fileInput = document.getElementById('file-input');
+const uploadScreen = document.getElementById('upload-screen');
+const app = document.getElementById('app');
+
+dropzone.addEventListener('click', ()=>fileInput.click());
+['dragover','dragleave','drop'].forEach(evt=>{
+  dropzone.addEventListener(evt, e=>{ e.preventDefault(); dropzone.classList.toggle('drag', evt==='dragover'); });
+});
+dropzone.addEventListener('drop', e=>{ const f=e.dataTransfer.files[0]; if(f) handleFile(f); });
+fileInput.addEventListener('change', e=>{ if(e.target.files[0]) handleFile(e.target.files[0]); });
+document.getElementById('reload-btn').addEventListener('click', ()=>{
+  if(state.pending.length && !confirm('Você tem alterações não salvas. Sair mesmo assim?')) return;
+  app.classList.remove('active'); uploadScreen.style.display='flex'; fileInput.value=''; state.pending=[]; updateChangelogBar();
+});
+
+function handleFile(file){
+  const reader = new FileReader();
+  reader.onload = e=>{
+    const data = new Uint8Array(e.target.result);
+    state.wb = XLSX.read(data, {type:'array', cellDates:true});
+    parseAll();
+    renderAll();
+    document.getElementById('asof-label').textContent = `${file.name} · carregado em ${new Date().toLocaleString('pt-BR')}`;
+    uploadScreen.style.display='none'; app.classList.add('active');
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+/* =====================================================================
+   PARSERS (leem por posição conhecida da estrutura atual da planilha,
+   parando no primeiro bloco de linhas totalmente vazias)
+===================================================================== */
+function parseAll(){
+  const wb = state.wb;
+  parseCarteira(wb.Sheets['Carteira']);
+  parseAportes(wb.Sheets['Aportes']);
+  parseDividendos(wb.Sheets['Dividendos']);
+  parseRecebidos();
+  parseConfig(wb.Sheets['CONFIG - Previdência']);
+  parsePrevidencia(wb.Sheets['Previdência']);
+}
+
+function parseCarteira(ws){
+  state.carteira = [];
+  if(!ws) return;
+  let lastRow = 3;
+  for(let r=4; r<=300; r++){
+    const ativo = cell(ws,'C'+r);
+    if(ativo){
+      state.carteira.push({
+        row:r, ativo, tipo:cell(ws,'D'+r), setor:cell(ws,'E'+r), qtd:cell(ws,'F'+r),
+        pm:cell(ws,'G'+r), custoTotal:cell(ws,'H'+r), cot:cell(ws,'J'+r),
+        atual:cell(ws,'K'+r), pctAtual:cell(ws,'L'+r), lp:cell(ws,'M'+r), lpp:cell(ws,'N'+r)
+      });
+      lastRow = r;
+    } else if(r > lastRow + 8){ break; }
+  }
+  state.nextRow.carteira = lastRow + 1;
+}
+
+function parseAportes(ws){
+  state.aportes = [];
+  if(!ws) return;
+  for(let r=4; r<=300; r++){
+    const d = cell(ws,'B'+r), a = cell(ws,'C'+r);
+    if(isDateLike(d) && a){
+      state.aportes.push({row:r, data:d, ativo:a, qtd:cell(ws,'D'+r), pm:cell(ws,'E'+r), total:cell(ws,'F'+r)});
+    }
+  }
+}
+
+function parseDividendos(ws){
+  state.dividendos = [];
+  if(!ws) return;
+  let lastRow = 3;
+  for(let r=4; r<=500; r++){
+    const d = cell(ws,'B'+r), a = cell(ws,'C'+r), t = cell(ws,'F'+r);
+    if(isDateLike(d) && a){
+      state.dividendos.push({row:r, data:d, ativo:a, qtd:cell(ws,'D'+r), valor:cell(ws,'E'+r), total:typeof t==='number'?t:0});
+      lastRow = r;
+    }
+  }
+  state.nextRow.dividendos = lastRow + 1;
+}
+
+// Calculado direto da Dividendos (não da tabela X - Recebidos), porque essa
+// tabela puxa a lista de papéis da Carteira — então um ativo que já foi
+// vendido (ou nunca chegou a entrar na Carteira) não aparece nela, mesmo
+// tendo pago dividendo. Computar aqui garante que todo papel pagador apareça.
+function parseRecebidos(){
+  const years = [...new Set(state.dividendos.map(d=>d.data.getFullYear()))].sort();
+  const byPapel = {};
+  state.dividendos.forEach(d=>{
+    if(!byPapel[d.ativo]) byPapel[d.ativo] = {papel:d.ativo, total:0, byYearMap:{}};
+    byPapel[d.ativo].total += d.total;
+    const y = d.data.getFullYear();
+    byPapel[d.ativo].byYearMap[y] = (byPapel[d.ativo].byYearMap[y]||0) + d.total;
+  });
+  const rows = Object.values(byPapel).map(p=>({
+    papel:p.papel, total:p.total, byYear: years.map(y=>({year:y, val:p.byYearMap[y]||0}))
+  }));
+  state.recebidos = {rows, years};
+}
+
+function parseConfig(ws){
+  if(!ws){ state.config = {}; return; }
+  state.config = {
+    aporteInicial: cell(ws,'C5'), aporteMensal: cell(ws,'C6'),
+    idadeAlvo: cell(ws,'C9'), cenario: cell(ws,'C22'),
+    cenarios: {
+      Conservador: {inflacao:cell(ws,'D26'), preco:cell(ws,'D27'), div:cell(ws,'D28')},
+      Moderado:    {inflacao:cell(ws,'E26'), preco:cell(ws,'E27'), div:cell(ws,'E28')},
+      Otimista:    {inflacao:cell(ws,'F26'), preco:cell(ws,'F27'), div:cell(ws,'F28')},
+    }
+  };
+}
+
+function parsePrevidencia(ws){
+  state.previdencia = [];
+  if(!ws) return;
+  for(let r=4; r<=500; r++){
+    const ano = cell(ws,'C'+r);
+    if(!isDateLike(ano)) continue;
+    state.previdencia.push({
+      row:r, data:ano, age:cell(ws,'B'+r),
+      aporteExtra:cell(ws,'D'+r)||0, aporte:cell(ws,'E'+r)||0,
+      preco:cell(ws,'G'+r), acoesCompradas:cell(ws,'H'+r),
+      dividendoPorAcao:cell(ws,'J'+r), dividendos:cell(ws,'K'+r)||0,
+      posicaoFinal:cell(ws,'M'+r), patrimonio:cell(ws,'N'+r)||0,
+      status: cell(ws,'O'+r) || 'Projetado',
+      aporteConfirmado: false
+    });
+  }
+}
+
+/* =====================================================================
+   RENDER — dispara tudo
+===================================================================== */
+let charts = {};
+function destroyChart(id){ if(charts[id]){ charts[id].destroy(); delete charts[id]; } }
+
+function renderAll(){
+  buildTicker();
+  renderCarteira();
+  renderDividendos();
+  renderRecebidos();
+  initPrevidenciaControls();
+  renderPrevidencia();
+  renderFerramentas();
+}
+
+function kpi(label, value, cls){ return `<div class="kpi"><div class="label">${label}</div><div class="value ${cls||''}">${value}</div></div>`; }
+
+function buildTicker(){
+  const custoTotal = state.carteira.reduce((s,r)=>s+(r.custoTotal||0),0);
+  const atualTotal = state.carteira.reduce((s,r)=>s+(r.atual||0),0);
+  const balanco = atualTotal-custoTotal;
+  const divTotal = state.dividendos.reduce((s,r)=>s+r.total,0);
+  const last = state.previdencia[state.previdencia.length-1];
+  const items = [
+    `<span class="ticker-item">CARTEIRA <b>${BRL(atualTotal)}</b></span>`,
+    `<span class="ticker-item">BALANÇO <b class="${balanco>=0?'up':'down'}">${balanco>=0?'▲':'▼'} ${BRL(balanco)}</b></span>`,
+    `<span class="ticker-item">DIVIDENDOS RECEBIDOS <b>${BRL(divTotal)}</b></span>`,
+    last?`<span class="ticker-item">PATRIMÔNIO PROJETADO <b>${BRL(last.patrimonio)}</b></span>`:'',
+    `<span class="ticker-item">ATIVOS <b>${state.carteira.length}</b></span>`,
+  ].filter(Boolean).join('');
+  document.getElementById('ticker-track').innerHTML = items+items;
+}
+
+/* ---------------------------- CARTEIRA ---------------------------- */
+function renderCarteira(){
+  const custoTotal = state.carteira.reduce((s,r)=>s+(r.custoTotal||0),0);
+  const atualTotal = state.carteira.reduce((s,r)=>s+(r.atual||0),0);
+  const balanco = atualTotal-custoTotal;
+  const winners = state.carteira.filter(r=>(r.lp||0)>0).length;
+  document.getElementById('carteira-kpis').innerHTML =
+    kpi('Total investido', BRL(custoTotal)) + kpi('Total atual', BRL(atualTotal)) +
+    kpi('Balanço', BRL(balanco), balanco>=0?'gain':'loss') + kpi('Ativos no lucro', `${winners} / ${state.carteira.length}`);
+  document.getElementById('carteira-count').textContent = `${state.carteira.length} ativos`;
+
+  const tbody = document.querySelector('#carteira-table tbody');
+  function draw(list){
+    tbody.innerHTML = list.map(r=>`
+      <tr class="clickable" data-ativo="${r.ativo}">
+        <td class="name">${r.ativo}</td><td><span class="tag">${r.tipo||'-'}</span></td><td>${r.setor||'-'}</td>
+        <td class="num">${NUM(r.qtd)}</td><td class="num">${BRL(r.pm)}</td><td class="num">${BRL(r.cot)}</td>
+        <td class="num">${BRL(r.atual)}</td><td class="num">${PCT(r.pctAtual)}</td>
+        <td class="num ${r.lp>=0?'gain':'loss'}">${BRL(r.lp)}</td>
+      </tr>
+      <tr class="drill-row" data-drill-for="${r.ativo}" style="display:none;"><td colspan="9"><div class="drill" id="drill-${r.ativo}"></div></td></tr>
+    `).join('');
+    tbody.querySelectorAll('tr.clickable').forEach(tr=>{
+      tr.addEventListener('click', ()=>toggleDrill(tr.dataset.ativo));
+    });
+  }
+  draw(state.carteira.slice().sort((a,b)=>(b.atual||0)-(a.atual||0)));
+  document.querySelectorAll('#carteira-table th').forEach(th=>{
+    th.onclick = ()=>{
+      const map={ativo:'ativo',tipo:'tipo',setor:'setor',qtd:'qtd',pm:'pm',cot:'cot',atual:'atual',pct:'pctAtual',lp:'lp'};
+      const f = map[th.dataset.k];
+      draw(state.carteira.slice().sort((a,b)=> typeof a[f]==='string'? String(a[f]).localeCompare(b[f]) : (b[f]||0)-(a[f]||0)));
+    };
+  });
+
+  destroyChart('tipo'); destroyChart('setor');
+  const totalCarteira = state.carteira.reduce((s,r)=>s+(r.atual||0),0) || 1;
+  const byTipo={}; state.carteira.forEach(r=>{ byTipo[r.tipo||'Outro']=(byTipo[r.tipo||'Outro']||0)+(r.atual||0); });
+  charts.tipo = new Chart(document.getElementById('chart-tipo'), {type:'doughnut',
+    data:{labels:Object.keys(byTipo), datasets:[{data:Object.values(byTipo), backgroundColor:['#8B7CF6','#4ADE80','#60A5FA','#F87171','#9C99B8'], borderColor:'#0A0A16', borderWidth:2}]},
+    options:{plugins:{
+      legend:{position:'bottom',labels:{color:'#F3F2FA',font:{family:'IBM Plex Mono',size:11},
+        generateLabels: chart => chart.data.labels.map((l,i)=>({text:`${l} — ${(chart.data.datasets[0].data[i]/totalCarteira*100).toFixed(1)}%`, fillStyle:chart.data.datasets[0].backgroundColor[i], strokeStyle:chart.data.datasets[0].backgroundColor[i]}))}},
+      tooltip:{callbacks:{label: ctx => `${ctx.label}: ${BRL(ctx.raw)} (${(ctx.raw/totalCarteira*100).toFixed(1)}%)`}}
+    }}});
+  const bySetor={}; state.carteira.forEach(r=>{ bySetor[r.setor||'Outro']=(bySetor[r.setor||'Outro']||0)+(r.atual||0); });
+  const se = Object.entries(bySetor).sort((a,b)=>b[1]-a[1]);
+  charts.setor = new Chart(document.getElementById('chart-setor'), {type:'bar',
+    data:{labels:se.map(e=>`${e[0]} (${(e[1]/totalCarteira*100).toFixed(0)}%)`), datasets:[{data:se.map(e=>e[1]), backgroundColor:'#8B7CF6'}]},
+    options:{indexAxis:'y', plugins:{legend:{display:false}, tooltip:{callbacks:{label: ctx => `${BRL(ctx.raw)} (${(ctx.raw/totalCarteira*100).toFixed(1)}%)`}}},
+      scales:{x:{ticks:{color:'#9C99B8',font:{family:'IBM Plex Mono',size:10}},grid:{color:'#2A2A45'}}, y:{ticks:{color:'#F3F2FA',font:{size:11}},grid:{display:false}}}}});
+
+  refreshAtivoSelects();
+}
+
+function toggleDrill(ativo){
+  const row = document.querySelector(`tr[data-drill-for="${CSS.escape(ativo)}"]`);
+  if(!row) return;
+  const visible = row.style.display !== 'none';
+  document.querySelectorAll('tr.drill-row').forEach(r=>r.style.display='none');
+  if(visible) return;
+  row.style.display = '';
+  const box = document.getElementById(`drill-${ativo}`);
+  const hist = state.aportes.filter(a=>a.ativo===ativo).sort((a,b)=>b.data-a.data);
+  box.innerHTML = hist.length ? `<b>Histórico de compras (Aportes)</b><table><thead><tr><th>Data</th><th class="num">Qtd.</th><th class="num">Preço</th><th class="num">Total</th></tr></thead><tbody>${
+    hist.map(h=>`<tr><td>${h.data.toLocaleDateString('pt-BR')}</td><td class="num">${NUM(h.qtd)}</td><td class="num">${BRL(h.pm)}</td><td class="num">${BRL(h.total)}</td></tr>`).join('')
+  }</tbody></table>` : '<span class="hint">Nenhuma compra registrada na aba Aportes para este ativo.</span>';
+}
+
+document.getElementById('btn-add-ativo').addEventListener('click', ()=>{
+  const ativo = document.getElementById('f-ativo-ticker').value.trim().toUpperCase();
+  const tipo = document.getElementById('f-ativo-tipo').value;
+  const setor = document.getElementById('f-ativo-setor').value.trim();
+  const qtd = parseFloat(document.getElementById('f-ativo-qtd').value);
+  const pm = parseFloat(document.getElementById('f-ativo-pm').value);
+  if(!ativo || !qtd || !pm){ alert('Preencha ativo, quantidade e preço médio.'); return; }
+
+  const existente = state.carteira.find(r=>r.ativo===ativo);
+  if(existente){
+    // já tem esse ativo — compra adicional: soma quantidade e recalcula o preço médio ponderado, sem duplicar linha
+    const novaQtd = existente.qtd + qtd;
+    const novoPM = (existente.qtd*existente.pm + qtd*pm)/novaQtd;
+    const row = existente.row;
+    addPending({
+      tipo:'ativo', label:`Compra adicional: ${ativo} +${qtd} un. @ ${BRL(pm)} → novo PM ${BRL(novoPM)}`,
+      apply:(wb)=>{
+        const ws = wb.Sheets['Carteira'];
+        ws['F'+row] = {t:'n', v: novaQtd};
+        ws['G'+row] = {t:'n', v: novoPM};
+      }
+    });
+    existente.qtd = novaQtd; existente.pm = novoPM;
+    existente.custoTotal = novaQtd*novoPM; existente.atual = novaQtd*(existente.cot||novoPM);
+    existente.lp = existente.atual - existente.custoTotal;
+    ['f-ativo-ticker','f-ativo-setor','f-ativo-qtd','f-ativo-pm'].forEach(id=>document.getElementById(id).value='');
+    renderCarteira();
+    return;
+  }
+
+  const targetRow = state.nextRow.carteira;
+  addPending({
+    tipo:'ativo', label:`Novo ativo: ${ativo} (${qtd} un. @ ${BRL(pm)})`,
+    apply: (wb)=>{
+      const ws = wb.Sheets['Carteira'];
+      XLSX.utils.sheet_add_aoa(ws, [[false, ativo, tipo, setor, qtd, pm]], {origin:'B'+targetRow});
+      ws['H'+targetRow] = {t:'n', f:`F${targetRow}*G${targetRow}`};
+      ws['J'+targetRow] = {t:'n', f:`G${targetRow}`}; // sem cotação nova, assume PM como cotação inicial
+      ws['K'+targetRow] = {t:'n', f:`F${targetRow}*J${targetRow}`};
+      ws['M'+targetRow] = {t:'n', f:`K${targetRow}-H${targetRow}`};
+      const range = XLSX.utils.decode_range(ws['!ref']);
+      range.e.r = Math.max(range.e.r, targetRow-1);
+      ws['!ref'] = XLSX.utils.encode_range(range);
+    }
+  });
+  state.carteira.push({row:targetRow, ativo, tipo, setor, qtd, pm, cot:pm, custoTotal:qtd*pm, atual:qtd*pm, pctAtual:0, lp:0, lpp:1});
+  state.nextRow.carteira = targetRow+1;
+  ['f-ativo-ticker','f-ativo-setor','f-ativo-qtd','f-ativo-pm'].forEach(id=>document.getElementById(id).value='');
+  renderCarteira();
+});
+
+/* ---------------------------- DIVIDENDOS ---------------------------- */
+function renderDividendos(){
+  document.getElementById('dividendos-count').textContent = `${state.dividendos.length} lançamentos`;
+  const tbody = document.querySelector('#dividendos-table tbody');
+  function draw(list){
+    tbody.innerHTML = list.map(r=>`<tr><td>${r.data.toLocaleDateString('pt-BR')}</td><td class="name">${r.ativo}</td><td class="num">${NUM(r.qtd)}</td><td class="num">${BRL(r.valor)}</td><td class="num">${BRL(r.total)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">Nenhum lançamento</td></tr>';
+  }
+  let list = state.dividendos.slice().sort((a,b)=>b.data-a.data);
+  draw(list);
+  document.getElementById('dividendos-search').oninput = e=>{
+    const q = e.target.value.toUpperCase();
+    draw(list.filter(r=>r.ativo.toUpperCase().includes(q)));
+  };
+  document.querySelectorAll('#dividendos-table th').forEach(th=>{
+    th.onclick = ()=>{
+      const map={data:'data',ativo:'ativo',qtd:'qtd',valor:'valor',total:'total'};
+      const f = map[th.dataset.k];
+      draw(list.slice().sort((a,b)=> f==='ativo'? a.ativo.localeCompare(b.ativo) : (b[f]-a[f])));
+    };
+  });
+}
+
+function updateDivTotal(){
+  const q = parseFloat(document.getElementById('f-div-qtd').value)||0;
+  const v = parseFloat(document.getElementById('f-div-valor').value)||0;
+  document.getElementById('f-div-total').textContent = BRL(q*v);
+}
+document.getElementById('f-div-qtd').addEventListener('input', updateDivTotal);
+document.getElementById('f-div-valor').addEventListener('input', updateDivTotal);
+
+document.getElementById('btn-add-dividendo').addEventListener('click', ()=>{
+  const ativo = document.getElementById('f-div-ativo').value.trim().toUpperCase();
+  const dataStr = document.getElementById('f-div-data').value;
+  const qtd = parseFloat(document.getElementById('f-div-qtd').value);
+  const valor = parseFloat(document.getElementById('f-div-valor').value);
+  if(!ativo || !dataStr || !qtd || !valor){ alert('Preencha todos os campos.'); return; }
+  const data = new Date(dataStr+'T00:00:00');
+  const total = qtd*valor;
+  const targetRow = state.nextRow.dividendos;
+  addPending({
+    tipo:'dividendo', label:`Dividendo: ${ativo} em ${data.toLocaleDateString('pt-BR')} — ${BRL(total)}`,
+    apply:(wb)=>{
+      const ws = wb.Sheets['Dividendos'];
+      XLSX.utils.sheet_add_aoa(ws, [[data, ativo, qtd, valor, total]], {origin:'B'+targetRow, cellDates:true});
+      ws['F'+targetRow] = {t:'n', v: total};
+      const range = XLSX.utils.decode_range(ws['!ref']);
+      range.e.r = Math.max(range.e.r, targetRow-1);
+      ws['!ref'] = XLSX.utils.encode_range(range);
+    }
+  });
+  state.dividendos.push({row:targetRow, data, ativo, qtd, valor, total});
+  state.nextRow.dividendos = targetRow+1;
+  parseRecebidos();
+  ['f-div-ativo','f-div-data','f-div-qtd','f-div-valor'].forEach(id=>document.getElementById(id).value='');
+  updateDivTotal();
+  renderDividendos(); renderRecebidos(); renderPrevidencia(); buildTicker();
+});
+
+/* ---------------------------- RECEBIDOS ---------------------------- */
+function renderRecebidos(){
+  const rows = state.recebidos.rows;
+  const total = state.dividendos.reduce((s,r)=>s+r.total,0);
+  const top = rows.slice().sort((a,b)=>b.total-a.total)[0];
+  const anoAtual = new Date().getFullYear();
+  const totalAnoAtual = state.dividendos.filter(r=>r.data.getFullYear()===anoAtual).reduce((s,r)=>s+r.total,0);
+  document.getElementById('recebidos-kpis').innerHTML =
+    kpi('Total recebido (histórico)', BRL(total)) +
+    kpi(`Total em ${anoAtual}`, BRL(totalAnoAtual)) +
+    kpi('Papel que mais paga', top?top.papel:'—') +
+    kpi('Papéis pagadores', rows.length);
+
+  const mesesAgg = {}, anosAgg = {};
+  state.dividendos.forEach(r=>{
+    const y=r.data.getFullYear(), key=`${y}-${String(r.data.getMonth()+1).padStart(2,'0')}`;
+    mesesAgg[key]=(mesesAgg[key]||0)+r.total; anosAgg[y]=(anosAgg[y]||0)+r.total;
+  });
+  const mk = Object.keys(mesesAgg).sort(), ak = Object.keys(anosAgg).sort();
+
+  destroyChart('divMes'); destroyChart('divAno'); destroyChart('recebidos');
+  charts.divMes = new Chart(document.getElementById('chart-div-mes'), {type:'bar',
+    data:{labels:mk, datasets:[{data:mk.map(k=>mesesAgg[k]), backgroundColor:'#60A5FA'}]},
+    options:{plugins:{legend:{display:false}}, scales:{x:{ticks:{color:'#9C99B8',font:{family:'IBM Plex Mono',size:9},maxRotation:90},grid:{display:false}}, y:{ticks:{color:'#9C99B8',font:{family:'IBM Plex Mono',size:10}},grid:{color:'#2A2A45'}}}}});
+  charts.divAno = new Chart(document.getElementById('chart-div-ano'), {type:'bar',
+    data:{labels:ak, datasets:[{data:ak.map(k=>anosAgg[k]), backgroundColor:'#8B7CF6'}]},
+    options:{plugins:{legend:{display:false}}, scales:{x:{ticks:{color:'#F3F2FA',font:{family:'IBM Plex Mono',size:11}}},y:{ticks:{color:'#9C99B8',font:{family:'IBM Plex Mono',size:10}},grid:{color:'#2A2A45'}}}}});
+
+  document.getElementById('recebidos-count').textContent = `${rows.length} papéis`;
+  const sorted = rows.slice().sort((a,b)=>b.total-a.total);
+  charts.recebidos = new Chart(document.getElementById('chart-recebidos'), {type:'bar',
+    data:{labels:sorted.map(r=>r.papel), datasets:[{data:sorted.map(r=>r.total), backgroundColor:'#8B7CF6'}]},
+    options:{indexAxis:'y', plugins:{legend:{display:false}}, scales:{x:{ticks:{color:'#9C99B8',font:{family:'IBM Plex Mono',size:10}},grid:{color:'#2A2A45'}}, y:{ticks:{color:'#F3F2FA',font:{family:'IBM Plex Mono',size:10}},grid:{display:false}}}}});
+
+  const years = state.recebidos.years;
+  document.getElementById('recebidos-thead').innerHTML = `<th>Papel</th>${years.map(y=>`<th class="num">${y}</th>`).join('')}<th class="num">Total</th>`;
+  document.querySelector('#recebidos-table tbody').innerHTML = sorted.map(r=>`<tr><td class="name">${r.papel}</td>${r.byYear.map(y=>`<td class="num">${NUM(y.val)}</td>`).join('')}<td class="num" style="font-weight:600;">${NUM(r.total)}</td></tr>`).join('');
+}
+
+/* ---------------------------- PREVIDÊNCIA ---------------------------- */
+let currentCenario = 'Moderado';
+let simActive = false; // só true quando o cliente MEXE em algo — nunca por comparação de valor
+
+function initPrevidenciaControls(){
+  document.getElementById('sim-aporte-inicial').value = state.config.aporteInicial||0;
+  document.getElementById('sim-aporte-mensal').value = state.config.aporteMensal||0;
+  document.getElementById('sim-idade-alvo').value = state.config.idadeAlvo||30;
+  currentCenario = state.config.cenario || 'Moderado';
+  simActive = false;
+  document.querySelectorAll('#scenario-btns button').forEach(b=>b.classList.toggle('active', b.dataset.cenario===currentCenario));
+  document.querySelectorAll('#scenario-btns button').forEach(b=>{
+    b.onclick = ()=>{ currentCenario=b.dataset.cenario; simActive=true; document.querySelectorAll('#scenario-btns button').forEach(x=>x.classList.toggle('active',x===b)); renderPrevidencia(); };
+  });
+  ['sim-aporte-inicial','sim-aporte-mensal','sim-idade-alvo'].forEach(id=>{
+    document.getElementById(id).addEventListener('input', ()=>{ simActive=true; renderPrevidencia(); });
+  });
+  const sel = document.getElementById('f-aporte-mes');
+  sel.innerHTML = state.previdencia.map(r=>`<option value="${r.row}">${MESES[r.data.getMonth()]}/${r.data.getFullYear()}</option>`).join('');
+  document.getElementById('prev-status-filter').onchange = renderPrevidenciaTable;
+  document.getElementById('btn-restore-sim').onclick = ()=>{
+    document.getElementById('sim-aporte-inicial').value = state.config.aporteInicial||0;
+    document.getElementById('sim-aporte-mensal').value = state.config.aporteMensal||0;
+    document.getElementById('sim-idade-alvo').value = state.config.idadeAlvo||30;
+    currentCenario = state.config.cenario||'Moderado';
+    simActive = false;
+    document.querySelectorAll('#scenario-btns button').forEach(b=>b.classList.toggle('active', b.dataset.cenario===currentCenario));
+    renderPrevidencia();
+  };
+}
+
+// Recalcula a cascata (posição/patrimônio) a partir de uma linha, usando os
+// valores JÁ EXISTENTES de preço/dividendo por cota — não é simulação de taxa,
+// é só propagar pra frente um aporte real que o cliente acabou de confirmar,
+// pra o impacto aparecer na hora na tabela "oficial" (sem precisar simular).
+function recalcCascadeFrom(rows, startIndex){
+  for(let i=startIndex;i<rows.length;i++){
+    const r = rows[i], prev = rows[i-1];
+    if(!prev) continue;
+    r.posicaoInicial = prev.posicaoFinal;
+    const acoesCompradas = r.preco? (r.aporteExtra + r.aporte)/r.preco : 0;
+    if(r.status!=='Realizado' && !r.aporteConfirmado){
+      r.dividendos = (r.posicaoInicial+acoesCompradas)*(r.dividendoPorAcao||0);
+    }
+    const acoesComDividendo = r.preco? r.dividendos/r.preco : 0;
+    r.posicaoFinal = r.posicaoInicial + acoesCompradas + acoesComDividendo;
+    r.patrimonio = r.posicaoFinal*r.preco + r.dividendos;
+  }
+}
+
+// Só recalcula a projeção quando o cliente mexe em algo — o padrão é sempre
+// mostrar exatamente os dados que já estão na planilha (garantidamente corretos).
+function simulateProjection(){
+  const cfg = state.config.cenarios[currentCenario] || {inflacao:0.0579, preco:0.06, div:0.05};
+  const idadeAlvo = parseFloat(document.getElementById('sim-idade-alvo').value)||30;
+  const gMensal = Math.pow(1+cfg.preco,1/12)-1, dMensal = Math.pow(1+cfg.div,1/12)-1;
+
+  let rows = state.previdencia.map(r=>({...r}));
+  // acha o primeiro mês que não é nem Realizado nem um aporte já confirmado —
+  // tudo ANTES disso fica 100% intocado (dado real da planilha)
+  const startIdx = rows.findIndex(r=>r.status!=='Realizado' && !r.aporteConfirmado);
+  if(startIdx <= 0) return {rows, idadeAlvo};
+
+  for(let i=startIdx;i<rows.length;i++){
+    const r = rows[i];
+    if(r.aporteConfirmado) continue; // aporte real do cliente tem prioridade, não é sobrescrito pela simulação
+    const prev = rows[i-1];
+    const isJan = r.data.getMonth()===0;
+    r.aporte = isJan ? prev.aporte*(1+cfg.inflacao) : prev.aporte;
+    r.preco = prev.preco*(1+gMensal);
+    r.dividendoPorAcao = prev.dividendoPorAcao*(1+dMensal);
+  }
+  recalcCascadeFrom(rows, startIdx);
+  return {rows, idadeAlvo};
+}
+
+function renderPrevidencia(){
+  const usingSim = simActive;
+  const {rows, idadeAlvo} = usingSim ? simulateProjection() : {rows: state.previdencia, idadeAlvo: state.config.idadeAlvo||30};
+  state._simRows = rows;
+  document.getElementById('sim-banner').style.display = usingSim ? 'flex' : 'none';
+  const atual = rows.find(r=>r.status==='Projetado') ? rows[rows.findIndex(r=>r.status==='Projetado')-1] : rows[rows.length-1];
+  const naIdade = rows.filter(r=>r.age===idadeAlvo);
+  const patNaIdade = naIdade.length? naIdade.reduce((s,r)=>s+r.patrimonio,0)/naIdade.length : null;
+  const rendaNaIdade = naIdade.length? naIdade.reduce((s,r)=>s+r.dividendos,0)/naIdade.length : null;
+  const totalAportado = rows.filter(r=>!idadeAlvo || r.age<=idadeAlvo).reduce((s,r)=>s+r.aporteExtra+r.aporte,0);
+  const retorno = (patNaIdade && totalAportado)? (patNaIdade/totalAportado - 1) : null;
+
+  document.getElementById('prev-kpis').innerHTML =
+    kpi('Patrimônio hoje', BRL(atual? atual.patrimonio : 0)) +
+    kpi('Patrimônio na idade alvo', patNaIdade!=null? BRL(patNaIdade) : 'N/D') +
+    kpi('Renda mensal na idade alvo', rendaNaIdade!=null? BRL(rendaNaIdade) : 'N/D') +
+    kpi('Retorno absoluto', retorno!=null? PCT(retorno) : 'N/D', retorno>=0?'gain':'loss');
+
+  destroyChart('prev');
+  const hojeIdx = rows.findIndex(r=>r.status==='Projetado');
+  charts.prev = new Chart(document.getElementById('chart-prev'), {type:'line',
+    data:{labels: rows.map(r=>`${MESES[r.data.getMonth()]}/${String(r.data.getFullYear()).slice(2)}`),
+      datasets:[{data: rows.map(r=>r.patrimonio), segment:{borderColor: ctx=> ctx.p0DataIndex < hojeIdx ? '#9C99B8' : '#8B7CF6'},
+        borderColor:'#8B7CF6', backgroundColor:'rgba(139,124,246,.14)', fill:true, tension:.25, pointRadius:0}]},
+    options:{plugins:{legend:{display:false}, tooltip:{callbacks:{label:ctx=>BRL(ctx.raw)}}},
+      scales:{x:{ticks:{color:'#9C99B8',font:{family:'IBM Plex Mono',size:9},maxRotation:90,autoSkip:true,maxTicksLimit:14},grid:{display:false}},
+        y:{ticks:{color:'#9C99B8',font:{family:'IBM Plex Mono',size:10},callback:v=>BRL(v)},grid:{color:'#2A2A45'}}}}});
+
+  renderPrevidenciaTable();
+}
+
+function renderPrevidenciaTable(){
+  const rows = state._simRows || state.previdencia;
+  const filter = document.getElementById('prev-status-filter').value;
+  const list = filter? rows.filter(r=>r.status===filter) : rows;
+  document.querySelector('#previdencia-table tbody').innerHTML = list.map(r=>`
+    <tr><td>${MESES[r.data.getMonth()]}/${r.data.getFullYear()}</td>
+    <td><span class="badge ${r.status==='Realizado'?'real':'proj'}">${r.status}</span>${r.aporteConfirmado?'<span class="badge confirmado">Aporte confirmado</span>':''}</td>
+    <td class="num">${BRL(r.aporte)}</td><td class="num">${BRL(r.dividendos)}</td><td class="num">${BRL(r.patrimonio)}</td></tr>
+  `).join('');
+}
+
+document.getElementById('btn-add-aporte').addEventListener('click', ()=>{
+  const row = parseInt(document.getElementById('f-aporte-mes').value);
+  const valor = parseFloat(document.getElementById('f-aporte-valor').value);
+  if(!row || isNaN(valor)){ alert('Escolha o mês e digite o valor.'); return; }
+  const item = state.previdencia.find(r=>r.row===row);
+  if(!item){ return; }
+  const label = `Aporte real: ${MESES[item.data.getMonth()]}/${item.data.getFullYear()} = ${BRL(valor)}`;
+  addPending({
+    tipo:'aporte', label,
+    apply:(wb)=>{
+      const ws = wb.Sheets['Previdência'];
+      ws['E'+row] = {t:'n', v: valor};
+      // marca confirmação numa coluna própria (P), sem mexer no Status (G/J continuam sendo a régua de real x projetado)
+      if(!cell(ws,'P3')) ws['P3'] = {t:'s', v:'Aporte Confirmado'};
+      ws['P'+row] = {t:'s', v:'Sim'};
+    }
+  });
+  item.aporte = valor; item.aporteConfirmado = true;
+  const idx = state.previdencia.findIndex(r=>r.row===row);
+  recalcCascadeFrom(state.previdencia, idx); // propaga o impacto na tabela oficial, na hora
+  document.getElementById('f-aporte-valor').value='';
+  renderPrevidencia();
+});
+
+/* ---------------------------- FERRAMENTAS ---------------------------- */
+function refreshAtivoSelects(){
+  const opts = state.carteira.map(r=>`<option value="${r.ativo}">${r.ativo}</option>`).join('');
+  ['pm-ativo','venda-ativo','compra-ativo'].forEach(id=>{ const el=document.getElementById(id); if(el){ el.innerHTML=opts; } });
+}
+document.querySelectorAll('.calc-tabs button').forEach(b=>{
+  b.addEventListener('click', ()=>{
+    document.querySelectorAll('.calc-tabs button').forEach(x=>x.classList.toggle('active',x===b));
+    document.querySelectorAll('.calc-panel').forEach(p=>p.classList.toggle('active', p.id==='calc-'+b.dataset.calc));
+  });
+});
+function renderFerramentas(){
+  refreshAtivoSelects();
+  const pmAtivo = ()=> state.carteira.find(r=>r.ativo===document.getElementById('pm-ativo').value);
+  function calcPM(){
+    const a = pmAtivo(); if(!a) return;
+    document.getElementById('pm-atual').value = BRL(a.pm);
+    const qtd = parseFloat(document.getElementById('pm-qtd').value)||0;
+    const preco = parseFloat(document.getElementById('pm-preco').value)||0;
+    if(qtd && preco){
+      const novoPM = (a.qtd*a.pm + qtd*preco)/(a.qtd+qtd);
+      const variacao = a.pm? (novoPM/a.pm - 1) : 0;
+      document.getElementById('pm-resultado').textContent = BRL(novoPM);
+      const varEl = document.getElementById('pm-variacao');
+      varEl.textContent = (variacao>=0?'▲ ':'▼ ')+PCT(Math.abs(variacao))+' vs. PM atual';
+      varEl.className = 'mono '+(variacao>=0?'loss':'gain'); // preço médio subir é "pior" pro comprador, cai é melhor
+    } else { document.getElementById('pm-resultado').textContent='—'; document.getElementById('pm-variacao').textContent=''; }
+  }
+  ['pm-ativo','pm-qtd','pm-preco'].forEach(id=>document.getElementById(id).addEventListener('input', calcPM));
+  document.getElementById('pm-ativo').addEventListener('change', calcPM);
+  calcPM();
+
+  function calcVenda(){
+    const a = state.carteira.find(r=>r.ativo===document.getElementById('venda-ativo').value); if(!a) return;
+    document.getElementById('venda-pm').value = BRL(a.pm);
+    document.getElementById('venda-qtd').value = NUM(a.qtd);
+    const precoVenda = parseFloat(document.getElementById('venda-preco').value)||0;
+    if(precoVenda){
+      const resultado = (precoVenda - a.pm)*a.qtd;
+      const el = document.getElementById('venda-resultado');
+      el.textContent = BRL(resultado); el.className='val mono '+(resultado>=0?'gain':'loss');
+    }
+  }
+  ['venda-ativo','venda-preco'].forEach(id=>document.getElementById(id).addEventListener('input', calcVenda));
+  document.getElementById('venda-ativo').addEventListener('change', calcVenda);
+  calcVenda();
+
+  if(!state._compraLista) state._compraLista = [];
+  const compraLista = state._compraLista;
+  function drawCompra(){
+    const budget = parseFloat(document.getElementById('compra-budget').value)||0;
+    const gasto = compraLista.reduce((s,c)=>s+c.total,0);
+    document.querySelector('#compra-lista tbody').innerHTML = compraLista.map((c,i)=>`
+      <tr>
+        <td class="name">${c.ativo}</td>
+        <td class="num"><input type="number" value="${c.qtd}" data-i="${i}" class="compra-qtd-edit" style="width:70px;text-align:right;"></td>
+        <td class="num">${BRL(c.preco)}</td>
+        <td class="num">${BRL(c.total)}</td>
+        <td><button data-i="${i}" class="compra-remove btn secondary" style="padding:3px 8px;font-size:11px;">remover</button></td>
+      </tr>`).join('') || '<tr><td colspan="5" class="empty">Nenhum item</td></tr>';
+    document.getElementById('compra-resultado').textContent = BRL(budget-gasto);
+    document.querySelectorAll('.compra-remove').forEach(b=>b.onclick=()=>{ compraLista.splice(+b.dataset.i,1); drawCompra(); });
+    document.querySelectorAll('.compra-qtd-edit').forEach(inp=>inp.onchange=()=>{
+      const i = +inp.dataset.i, novaQtd = parseFloat(inp.value)||0;
+      compraLista[i].qtd = novaQtd; compraLista[i].total = novaQtd*compraLista[i].preco;
+      drawCompra();
+    });
+  }
+  document.getElementById('compra-budget').addEventListener('input', drawCompra);
+  document.getElementById('btn-compra-clear').onclick = ()=>{ compraLista.length=0; drawCompra(); };
+  document.getElementById('btn-compra-add').onclick = ()=>{
+    const ativo = document.getElementById('compra-ativo').value;
+    const a = state.carteira.find(r=>r.ativo===ativo);
+    const qtd = parseFloat(document.getElementById('compra-qtd').value);
+    if(!a || !qtd) return;
+    const existente = compraLista.find(c=>c.ativo===ativo);
+    if(existente){ existente.qtd += qtd; existente.total = existente.qtd*existente.preco; }
+    else compraLista.push({ativo, qtd, preco:a.cot||a.pm, total:qtd*(a.cot||a.pm)});
+    document.getElementById('compra-qtd').value='';
+    drawCompra();
+  };
+  drawCompra();
+}
+
+/* =====================================================================
+   REGISTRO DE ALTERAÇÕES DA SESSÃO
+===================================================================== */
+function addPending(item){ state.pending.push(item); updateChangelogBar(); }
+function updateChangelogBar(){
+  const bar = document.getElementById('changelog-bar');
+  document.getElementById('changelog-count').textContent = state.pending.length;
+  bar.classList.toggle('show', state.pending.length>0);
+  const list = document.getElementById('changelog-list');
+  list.innerHTML = state.pending.map((p,i)=>`<div class="item"><span>${p.label}</span><button data-i="${i}">remover</button></div>`).join('') || '<div class="empty">Nenhuma alteração pendente</div>';
+  list.querySelectorAll('button').forEach(b=>b.onclick=()=>{ state.pending.splice(+b.dataset.i,1); updateChangelogBar(); });
+}
+document.getElementById('btn-toggle-list').addEventListener('click', ()=>{
+  document.getElementById('changelog-list').classList.toggle('show');
+});
+document.getElementById('btn-save-all').addEventListener('click', ()=>{
+  if(!state.pending.length) return;
+  state.pending.forEach(p=>p.apply(state.wb));
+  XLSX.writeFile(state.wb, 'Base_de_Dados_-_Investimento_atualizada.xlsx');
+  state.pending = [];
+  updateChangelogBar();
+  document.getElementById('changelog-list').classList.remove('show');
+  alert('Planilha atualizada baixada. Substitua o arquivo antigo por ela.');
+});
+window.addEventListener('beforeunload', e=>{
+  if(state.pending.length){ e.preventDefault(); e.returnValue=''; }
+});
+
+/* =====================================================================
+   TABS
+===================================================================== */
+document.getElementById('tabs').addEventListener('click', e=>{
+  const btn = e.target.closest('button'); if(!btn) return;
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('panel-'+btn.dataset.panel).classList.add('active');
+});
+</script>
+</body>
+</html>
